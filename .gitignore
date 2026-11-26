@@ -1,0 +1,11 @@
+# Exports may contain secret keys — never commit them
+authenticator-backup-*.json
+authenticator-otpauth-*.txt
+*.otpauth.txt
+
+# OS / editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

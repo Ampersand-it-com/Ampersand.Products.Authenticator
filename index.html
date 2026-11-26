@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Authenticator</title>
+<meta name="description" content="Offline two-factor authenticator in the browser: TOTP/HOTP codes, Google Authenticator import and export, encrypted backups.">
+<link rel="icon" href="icon.ico">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="bar">
+  <div class="bar-in">
+    <h1>Authenticator</h1>
+    <input id="search" type="search" data-i18n-placeholder="Search by service or account  ( / )">
+    <div class="tools">
+      <button id="btnAdd" class="act" data-i18n="+ Add"></button>
+      <button id="btnImport" class="act ghost" data-i18n="Import"></button>
+      <button id="btnExport" class="act ghost" data-i18n="Export"></button>
+      <button id="btnSecurity" class="act ghost" data-i18n-title="Vault password">🔒</button>
+      <select id="lang" class="lang" data-i18n-title="Language"></select>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div id="list" class="list"></div>
+  <div id="empty" class="empty" hidden>
+    <div class="empty-big" data-i18n="Nothing here yet"></div>
+    <p data-i18n-html="Add a key manually, paste a QR screenshot with <b>Ctrl+V</b>,<br>drop an image or file here, or import an export from Google Authenticator."></p>
+    <p><button class="act" data-open="add" data-i18n="+ Add key"></button> <button class="act ghost" data-open="import" data-i18n="Import"></button></p>
+  </div>
+  <div id="noResults" class="empty" hidden data-i18n="Nothing found"></div>
+</main>
+
+<footer class="amp-footer">
+  <span>© <span id="year">2026</span> Ampersand Authenticator · <span data-i18n="All rights reserved"></span></span>
+  <nav>
+    <a href="privacy.html" data-i18n="Privacy Policy"></a>
+    <a href="terms.html" data-i18n="Terms of Use"></a>
+    <a href="https://ampersand-it.com/" target="_blank" rel="noopener" data-i18n="A product by Ampersand IT"></a>
+  </nav>
+</footer>
+
+<section id="lock" class="lock" hidden>
+  <form id="lockForm" class="lock-card">
+    <div class="lock-icon">🔒</div>
+    <h2 data-i18n="Vault is locked"></h2>
+    <input id="lockPw" type="password" data-i18n-placeholder="Password" autocomplete="current-password" autofocus>
+    <div id="lockErr" class="error"></div>
+    <button class="act" type="submit" data-i18n="Unlock"></button>
+    <button id="lockWipe" class="link danger" type="button" data-i18n="Forgot the password — delete everything"></button>
+  </form>
+</section>
+
+<!-- Add / edit account -->
+<dialog id="dlgAccount">
+  <form id="accForm" method="dialog">
+    <div class="dlg-head"><span id="accTitle"></span><button type="button" class="x" data-close>×</button></div>
+    <div class="dlg-body">
+      <div class="row2">
+        <label class="field"><span data-i18n="Service"></span><input id="fIssuer" placeholder="Google, GitHub…" autocomplete="off"></label>
+        <label class="field"><span data-i18n="Account"></span><input id="fName" placeholder="me@example.com" autocomplete="off"></label>
+      </div>
+      <label class="field"><span data-i18n="Secret key (Base32)"></span><input id="fSecret" class="mono" placeholder="JBSWY3DPEHPK3PXP" autocomplete="off" spellcheck="false"></label>
+      <details id="accAdvanced">
+        <summary data-i18n="Advanced"></summary>
+        <div class="row4">
+          <label class="field"><span data-i18n="Type"></span><select id="fType"><option value="totp" data-i18n="Time-based (TOTP)"></option><option value="hotp" data-i18n="Counter-based (HOTP)"></option></select></label>
+          <label class="field"><span data-i18n="Algorithm"></span><select id="fAlgorithm"><option>SHA1</option><option>SHA256</option><option>SHA512</option></select></label>
+          <label class="field"><span data-i18n="Digits"></span><select id="fDigits"><option>6</option><option>7</option><option>8</option></select></label>
+          <label class="field" id="fPeriodWrap"><span data-i18n="Period, sec"></span><input id="fPeriod" type="number" min="1" max="3600" value="30"></label>
+          <label class="field" id="fCounterWrap" hidden><span data-i18n="Counter"></span><input id="fCounter" type="number" min="0" value="0"></label>
+        </div>
+      </details>
+      <div id="accErr" class="error"></div>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="act ghost" data-close data-i18n="Cancel"></button>
+      <button type="submit" class="act" id="accSave" data-i18n="Save"></button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Import -->
+<dialog id="dlgImport" class="wide">
+  <div class="dlg-head"><span data-i18n="Import keys"></span><button type="button" class="x" data-close>×</button></div>
+  <div class="dlg-body">
+    <label id="dropzone" class="dropzone">
+      <input id="impFiles" type="file" multiple accept="image/*,.json,.txt,.csv,.2fas" hidden>
+      <span data-i18n-html="<b>Drop here</b> QR screenshots, a backup file (.json) or a list of links (.txt)"></span><br>
+      <span class="note" data-i18n-html="or click to choose files · or just <b>Ctrl+V</b> a screenshot"></span>
+    </label>
+    <div class="cam-row">
+      <button type="button" id="impCam" class="act" data-i18n="📷 Scan with camera"></button>
+      <span class="note" data-i18n="Hold the phone with the QR code up to the webcam. Several QR codes — just show them one by one."></span>
+    </div>
+    <div id="camBox" class="cam-box" hidden>
+      <video id="camVideo" playsinline muted></video>
+      <div id="camStatus" class="note center"></div>
+    </div>
+    <label class="field"><span data-i18n-html='Or paste text: <span class="mono">otpauth://</span> links, <span class="mono">otpauth-migration://</span> (Google export), JSON'></span>
+      <textarea id="impText" rows="3" class="mono" spellcheck="false" placeholder="otpauth://totp/GitHub:me?secret=…"></textarea>
+    </label>
+    <div><button type="button" id="impParse" class="act ghost" data-i18n="Recognize text"></button></div>
+    <div class="note" data-i18n="Google Authenticator: ⋮ → “Transfer accounts” → “Export accounts” → show the QR to the webcam. No camera — photograph the QR with another phone and drop the photo here. Microsoft Authenticator has no export: accounts move here only via the services' original QR codes."></div>
+    <div id="impErrors" class="error-list"></div>
+    <div id="impPreview" class="pick-list"></div>
+  </div>
+  <div class="dlg-foot">
+    <span id="impSummary" class="note grow"></span>
+    <button type="button" class="act ghost" data-close data-i18n="Cancel"></button>
+    <button type="button" class="act" id="impConfirm" disabled></button>
+  </div>
+</dialog>
+
+<!-- Export -->
+<dialog id="dlgExport" class="wide">
+  <div class="dlg-head"><span data-i18n="Export keys"></span><button type="button" class="x" data-close>×</button></div>
+  <div class="dlg-body">
+    <div class="warn-box" data-i18n="The export contains your secrets: whoever gets them gets your codes. Keep the file password-protected."></div>
+    <div class="pick-head"><label><input type="checkbox" id="expAll" checked> <span data-i18n="All accounts"></span></label><span id="expCount" class="note"></span></div>
+    <div id="expList" class="pick-list short"></div>
+
+    <section class="exp-section">
+      <h3 data-i18n="Backup file (.json)"></h3>
+      <p class="note" data-i18n="A full copy that imports back here. With a password it is encrypted with AES-256."></p>
+      <div class="inline">
+        <input id="expPassword" type="password" data-i18n-placeholder="Password for the file (recommended)" autocomplete="new-password">
+        <button type="button" id="expJson" class="act" data-i18n="Download .json"></button>
+      </div>
+    </section>
+
+    <section class="exp-section">
+      <h3 data-i18n="QR for Google Authenticator"></h3>
+      <p class="note" data-i18n="Google Authenticator → “+” → “Scan a QR code”. If there are several codes, scan them one by one."></p>
+      <button type="button" id="expGoogle" class="act ghost" data-i18n="Show QR"></button>
+      <div id="expQrArea" class="qr-area" hidden>
+        <div id="expQrBox"></div>
+        <div class="pager"><button type="button" id="expPrev" class="act ghost">←</button><span id="expPage"></span><button type="button" id="expNext" class="act ghost">→</button></div>
+      </div>
+      <div id="expGoogleWarn" class="note warn"></div>
+    </section>
+
+    <section class="exp-section">
+      <h3 data-i18n="Microsoft Authenticator and others"></h3>
+      <p class="note" data-i18n-html='Microsoft Authenticator does not import in bulk — each account in the list has a <b>QR</b> button, scan them one by one. A list of <span class="mono">otpauth://</span> links is understood by Aegis, 2FAS, Bitwarden, KeePassXC.'></p>
+      <button type="button" id="expTxt" class="act ghost" data-i18n="Download links .txt"></button>
+    </section>
+  </div>
+</dialog>
+
+<!-- Single account QR -->
+<dialog id="dlgQr">
+  <div class="dlg-head"><span id="qrTitle">QR</span><button type="button" class="x" data-close>×</button></div>
+  <div class="dlg-body">
+    <div id="qrBox"></div>
+    <div class="note center" data-i18n="Scan it in Google / Microsoft Authenticator. This is a secret — do not show it to anyone."></div>
+    <div class="inline"><input id="qrUri" class="mono" readonly><button type="button" id="qrCopy" class="act ghost" data-i18n="Copy"></button></div>
+    <div class="inline"><input id="qrSecret" class="mono" readonly><button type="button" id="qrCopySecret" class="act ghost" data-i18n="Key"></button></div>
+  </div>
+</dialog>
+
+<!-- Security -->
+<dialog id="dlgSecurity">
+  <div class="dlg-head"><span data-i18n="Vault password"></span><button type="button" class="x" data-close>×</button></div>
+  <div class="dlg-body">
+    <div id="secStatus"></div>
+    <label class="field"><span data-i18n="New password"></span><input id="secPw1" type="password" autocomplete="new-password"></label>
+    <label class="field"><span data-i18n="Repeat"></span><input id="secPw2" type="password" autocomplete="new-password"></label>
+    <div id="secErr" class="error"></div>
+    <label class="field"><span data-i18n="Auto-lock"></span>
+      <select id="secAutoLock">
+        <option value="0" data-i18n="Never"></option>
+        <option value="5" data-i18n="After 5 minutes of inactivity"></option>
+        <option value="15" data-i18n="After 15 minutes"></option>
+        <option value="60" data-i18n="After an hour"></option>
+      </select>
+    </label>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" id="secRemove" class="act ghost danger" data-i18n="Remove password"></button>
+    <button type="button" id="secLock" class="act ghost" data-i18n="Lock"></button>
+    <span class="grow"></span>
+    <button type="button" id="secSet" class="act" data-i18n="Save password"></button>
+  </div>
+</dialog>
+
+<!-- Password prompt -->
+<dialog id="dlgPrompt">
+  <form method="dialog" id="promptForm">
+    <div class="dlg-head"><span id="promptTitle"></span></div>
+    <div class="dlg-body"><input id="promptInput" type="password" autocomplete="off"></div>
+    <div class="dlg-foot"><button type="button" class="act ghost" id="promptCancel" data-i18n="Cancel"></button><button type="submit" class="act">OK</button></div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast"></div>
+
+<script src="js/i18n.js"></script>
+<script src="js/otp.js"></script>
+<script src="js/migration.js"></script>
+<script src="js/vault.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
