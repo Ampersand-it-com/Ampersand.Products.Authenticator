@@ -18,7 +18,7 @@ No account, no server, no tracking, no build step — open `index.html` and go.
 ![Offline](https://img.shields.io/badge/works-offline-7a9bff.svg)
 ![Languages](https://img.shields.io/badge/i18n-EN%20%C2%B7%20UK%20%C2%B7%20RU-9098aa.svg)
 
-<a href="docs/brag.mp4"><img src="docs/brag.jpg" width="820" alt="Watch the 20-second demo"></a>](https://github.com/user-attachments/assets/803671f0-3d36-45ae-915e-1efd02de0d38)
+https://github.com/user-attachments/assets/803671f0-3d36-45ae-915e-1efd02de0d38
 
 <sub>▶ Click the image to watch the 20-second demo</sub>
 
